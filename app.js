@@ -23,6 +23,47 @@ class Product {
   }
 }
 
+const SORT_COMPARATORS = {
+  "price-asc": (a, b) => a.unitPrice - b.unitPrice,
+  "price-desc": (a, b) => b.unitPrice - a.unitPrice,
+  "stock-asc": (a, b) => a.unitsInStock - b.unitsInStock,
+  "stock-desc": (a, b) => b.unitsInStock - a.unitsInStock,
+};
+
+function filterProducts(products, { categoryId = "", searchQuery = "" } = {}) {
+  const hasCategoryFilter = categoryId !== "" && categoryId !== null && categoryId !== undefined;
+  const targetCategoryId = Number(categoryId);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  return products.filter((product) => {
+    const matchesCategory = !hasCategoryFilter || product.categoryId === targetCategoryId;
+    const matchesSearch = !normalizedQuery || product.name.toLowerCase().includes(normalizedQuery);
+    return matchesCategory && matchesSearch;
+  });
+}
+
+function sortProducts(products, sortBy) {
+  const comparator = SORT_COMPARATORS[sortBy];
+  if (!comparator) {
+    return [...products];
+  }
+  return [...products].sort(comparator);
+}
+
+function calculateSummary(visibleProducts) {
+  return visibleProducts.reduce(
+    (acc, product) => {
+      acc.totalCount += 1;
+      if (product.needsReorder()) {
+        acc.reorderCount += 1;
+      }
+      acc.totalStockValue += product.stockValue;
+      return acc;
+    },
+    { totalCount: 0, reorderCount: 0, totalStockValue: 0 }
+  );
+}
+
 async function fetchAllODataPages(endpoint) {
   const results = [];
   let nextUrl = new URL(endpoint, BASE_URL).href;
@@ -68,14 +109,15 @@ async function init() {
       (raw) => new Product(raw, categoriesById, suppliersById)
     );
 
-    console.log("Усього товарів:", products.length);
-    console.log("Перший товар (екземпляр Product):", products[0]);
-    console.log("Вартість залишку (stockValue):", products[0].stockValue);
-    console.log("Потребує дозамовлення (needsReorder):", products[0].needsReorder());
-    console.log(
-      "Скільки товарів потребують дозамовлення:",
-      products.filter((p) => p.needsReorder()).length
+    const summaryAll = calculateSummary(products);
+    const beveragesSorted = sortProducts(
+      filterProducts(products, { categoryId: "1", searchQuery: "ch" }),
+      "price-desc"
     );
+
+    console.log("Підсумок по всіх товарах:", summaryAll);
+    console.log("Фільтр (категорія 1 + 'ch', за спаданням ціни):", beveragesSorted);
+    console.log("Підсумок по відфільтрованих:", calculateSummary(beveragesSorted));
   } catch (error) {
     console.error("Не вдалося завантажити каталог:", error);
   }
