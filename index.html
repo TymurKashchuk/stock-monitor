@@ -7,6 +7,91 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="app">
+    <header class="page-header">
+      <div class="container">
+        <h1 class="page-title">Монітор складських залишків</h1>
+        <p class="page-subtitle">Дані каталогу Northwind OData</p>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="summary-grid" aria-label="Підсумки">
+        <article class="summary-card">
+          <span class="summary-label">Товарів у таблиці</span>
+          <strong id="summary-total" class="summary-value">0</strong>
+        </article>
+        <article class="summary-card summary-card--alert">
+          <span class="summary-label">Потребують дозамовлення</span>
+          <strong id="summary-reorder" class="summary-value">0</strong>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Вартість залишків</span>
+          <strong id="summary-value" class="summary-value">$0.00</strong>
+        </article>
+      </section>
+
+      <section class="controls" aria-label="Фільтри та сортування">
+        <div class="control-group">
+          <label class="control-label" for="search-input">Пошук за назвою</label>
+          <input
+            id="search-input"
+            class="control-input"
+            type="search"
+            placeholder="Наприклад, Chai..."
+          />
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="category-select">Категорія</label>
+          <select id="category-select" class="control-input">
+            <option value="">Усі категорії</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="sort-select">Сортування</label>
+          <select id="sort-select" class="control-input">
+            <option value="">За замовчуванням</option>
+            <option value="price-asc">Ціна: від дешевших</option>
+            <option value="price-desc">Ціна: від дорожчих</option>
+            <option value="stock-asc">Залишок: менші спочатку</option>
+            <option value="stock-desc">Залишок: більші спочатку</option>
+          </select>
+        </div>
+      </section>
+
+      <div id="loading-state" class="state-box" role="status">
+        Завантаження даних зі складу…
+      </div>
+
+      <div id="error-state" class="state-box state-box--error" hidden>
+        <p id="error-message" class="error-text">Не вдалося завантажити дані.</p>
+        <button id="retry-btn" class="btn" type="button">Спробувати ще раз</button>
+      </div>
+
+      <div id="empty-state" class="state-box" hidden>
+        Товарів за вашим запитом не знайдено.
+      </div>
+
+      <section id="table-section" class="table-section" hidden>
+        <table class="products-table">
+          <thead>
+            <tr>
+              <th>Назва</th>
+              <th>Категорія</th>
+              <th>Постачальник</th>
+              <th class="col-num">Ціна</th>
+              <th class="col-num">Залишок</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody id="products-tbody"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
