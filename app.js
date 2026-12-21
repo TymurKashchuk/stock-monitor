@@ -1,5 +1,28 @@
 const BASE_URL = "https://services.odata.org/V4/Northwind/Northwind.svc/";
 
+class Product {
+  constructor(raw, categoriesById, suppliersById) {
+    this.id = raw.ProductID;
+    this.name = raw.ProductName;
+    this.categoryId = raw.CategoryID;
+    this.categoryName = categoriesById.get(raw.CategoryID) ?? "—";
+    this.supplierName = suppliersById.get(raw.SupplierID) ?? "—";
+    this.unitPrice = Number(raw.UnitPrice) || 0;
+    this.unitsInStock = Number(raw.UnitsInStock) || 0;
+    this.unitsOnOrder = Number(raw.UnitsOnOrder) || 0;
+    this.reorderLevel = Number(raw.ReorderLevel) || 0;
+    this.discontinued = Boolean(raw.Discontinued);
+  }
+
+  needsReorder() {
+    return !this.discontinued && this.unitsInStock <= this.reorderLevel;
+  }
+
+  get stockValue() {
+    return this.unitPrice * this.unitsInStock;
+  }
+}
+
 async function fetchAllODataPages(endpoint) {
   const results = [];
   let nextUrl = new URL(endpoint, BASE_URL).href;
@@ -41,9 +64,18 @@ async function loadCatalogData() {
 async function init() {
   try {
     const { productsRaw, categoriesById, suppliersById } = await loadCatalogData();
-    console.log("Завантажено товарів:", productsRaw.length);
-    console.log("Категорій:", categoriesById.size, "| Постачальників:", suppliersById.size);
-    console.log("Приклад першого товару:", productsRaw[0]);
+    const products = productsRaw.map(
+      (raw) => new Product(raw, categoriesById, suppliersById)
+    );
+
+    console.log("Усього товарів:", products.length);
+    console.log("Перший товар (екземпляр Product):", products[0]);
+    console.log("Вартість залишку (stockValue):", products[0].stockValue);
+    console.log("Потребує дозамовлення (needsReorder):", products[0].needsReorder());
+    console.log(
+      "Скільки товарів потребують дозамовлення:",
+      products.filter((p) => p.needsReorder()).length
+    );
   } catch (error) {
     console.error("Не вдалося завантажити каталог:", error);
   }
