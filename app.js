@@ -1,126 +1,159 @@
-const BASE_URL = "https://services.odata.org/V4/Northwind/Northwind.svc/";
+let allProducts = [];
+let hasLoadedData = false;
 
-class Product {
-  constructor(raw, categoriesById, suppliersById) {
-    this.id = raw.ProductID;
-    this.name = raw.ProductName;
-    this.categoryId = raw.CategoryID;
-    this.categoryName = categoriesById.get(raw.CategoryID) ?? "—";
-    this.supplierName = suppliersById.get(raw.SupplierID) ?? "—";
-    this.unitPrice = Number(raw.UnitPrice) || 0;
-    this.unitsInStock = Number(raw.UnitsInStock) || 0;
-    this.unitsOnOrder = Number(raw.UnitsOnOrder) || 0;
-    this.reorderLevel = Number(raw.ReorderLevel) || 0;
-    this.discontinued = Boolean(raw.Discontinued);
-  }
-
-  needsReorder() {
-    return !this.discontinued && this.unitsInStock <= this.reorderLevel;
-  }
-
-  get stockValue() {
-    return this.unitPrice * this.unitsInStock;
-  }
-}
-
-const SORT_COMPARATORS = {
-  "price-asc": (a, b) => a.unitPrice - b.unitPrice,
-  "price-desc": (a, b) => b.unitPrice - a.unitPrice,
-  "stock-asc": (a, b) => a.unitsInStock - b.unitsInStock,
-  "stock-desc": (a, b) => b.unitsInStock - a.unitsInStock,
+const elements = {
+  summaryTotal: document.getElementById("summary-total"),
+  summaryReorder: document.getElementById("summary-reorder"),
+  summaryValue: document.getElementById("summary-value"),
+  searchInput: document.getElementById("search-input"),
+  categorySelect: document.getElementById("category-select"),
+  sortSelect: document.getElementById("sort-select"),
+  loadingState: document.getElementById("loading-state"),
+  errorState: document.getElementById("error-state"),
+  errorMessage: document.getElementById("error-message"),
+  retryBtn: document.getElementById("retry-btn"),
+  emptyState: document.getElementById("empty-state"),
+  tableSection: document.getElementById("table-section"),
+  tableBody: document.getElementById("products-tbody"),
 };
 
-function filterProducts(products, { categoryId = "", searchQuery = "" } = {}) {
-  const hasCategoryFilter = categoryId !== "" && categoryId !== null && categoryId !== undefined;
-  const targetCategoryId = Number(categoryId);
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+function setViewState(state, message = "") {
+  elements.loadingState.hidden = state !== "loading";
+  elements.errorState.hidden = state !== "error";
+  elements.emptyState.hidden = state !== "empty";
+  elements.tableSection.hidden = state !== "table";
 
-  return products.filter((product) => {
-    const matchesCategory = !hasCategoryFilter || product.categoryId === targetCategoryId;
-    const matchesSearch = !normalizedQuery || product.name.toLowerCase().includes(normalizedQuery);
-    return matchesCategory && matchesSearch;
-  });
-}
+  const controlsDisabled = state === "loading" || state === "error";
+  elements.searchInput.disabled = controlsDisabled;
+  elements.categorySelect.disabled = controlsDisabled;
+  elements.sortSelect.disabled = controlsDisabled;
 
-function sortProducts(products, sortBy) {
-  const comparator = SORT_COMPARATORS[sortBy];
-  if (!comparator) {
-    return [...products];
+  if (state === "error") {
+    elements.errorMessage.textContent = message || "Не вдалося завантажити дані.";
   }
-  return [...products].sort(comparator);
 }
 
-function calculateSummary(visibleProducts) {
-  return visibleProducts.reduce(
-    (acc, product) => {
-      acc.totalCount += 1;
-      if (product.needsReorder()) {
-        acc.reorderCount += 1;
-      }
-      acc.totalStockValue += product.stockValue;
-      return acc;
-    },
-    { totalCount: 0, reorderCount: 0, totalStockValue: 0 }
+function renderCategoryOptions(categoriesById) {
+  elements.categorySelect.innerHTML = '<option value="">Усі категорії</option>';
+
+  const sortedCategories = [...categoriesById.entries()].sort((a, b) =>
+    a[1].localeCompare(b[1])
   );
+
+  for (const [id, name] of sortedCategories) {
+    const option = document.createElement("option");
+    option.value = String(id);
+    option.textContent = name;
+    elements.categorySelect.appendChild(option);
+  }
 }
 
-async function fetchAllODataPages(endpoint) {
-  const results = [];
-  let nextUrl = new URL(endpoint, BASE_URL).href;
+function renderSummary(summary) {
+  elements.summaryTotal.textContent = String(summary.totalCount);
+  elements.summaryReorder.textContent = String(summary.reorderCount);
+  elements.summaryValue.textContent = `$${summary.totalStockValue.toFixed(2)}`;
+}
 
-  while (nextUrl) {
-    const response = await fetch(nextUrl);
+function createCell(label, text, isNumeric = false) {
+  const td = document.createElement("td");
+  td.dataset.label = label;
+  td.textContent = text;
+  if (isNumeric) {
+    td.classList.add("col-num");
+  }
+  return td;
+}
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} (${nextUrl})`);
+function getProductStatus(product) {
+  if (product.needsReorder()) {
+    return { text: "Потребує дозамовлення", className: "badge--reorder" };
+  }
+  if (product.discontinued) {
+    return { text: "Знято з продажу", className: "badge--discontinued" };
+  }
+  return { text: "У нормі", className: "badge--ok" };
+}
+
+function renderTable(products) {
+  elements.tableBody.innerHTML = "";
+  const fragment = document.createDocumentFragment();
+
+  for (const product of products) {
+    const tr = document.createElement("tr");
+    if (product.needsReorder()) {
+      tr.classList.add("product-row--reorder");
+    } else if (product.discontinued) {
+      tr.classList.add("product-row--discontinued");
     }
 
-    const data = await response.json();
-    results.push(...data.value);
+    tr.appendChild(createCell("Назва", product.name));
+    tr.appendChild(createCell("Категорія", product.categoryName));
+    tr.appendChild(createCell("Постачальник", product.supplierName));
+    tr.appendChild(createCell("Ціна", `$${product.unitPrice.toFixed(2)}`, true));
+    tr.appendChild(createCell("Залишок", String(product.unitsInStock), true));
 
-    const nextLink = data["@odata.nextLink"];
-    nextUrl = nextLink ? new URL(nextLink, BASE_URL).href : null;
+    const statusTd = document.createElement("td");
+    statusTd.dataset.label = "Статус";
+    const badge = document.createElement("span");
+    const status = getProductStatus(product);
+    badge.className = `badge ${status.className}`;
+    badge.textContent = status.text;
+    statusTd.appendChild(badge);
+    tr.appendChild(statusTd);
+
+    fragment.appendChild(tr);
   }
 
-  return results;
+  elements.tableBody.appendChild(fragment);
 }
 
-async function loadCatalogData() {
-  const [productsRaw, categoriesRaw, suppliersRaw] = await Promise.all([
-    fetchAllODataPages("Products"),
-    fetchAllODataPages("Categories"),
-    fetchAllODataPages("Suppliers"),
-  ]);
+function updateView() {
+  if (!hasLoadedData) {
+    return;
+  }
 
-  const categoriesById = new Map(
-    categoriesRaw.map((c) => [c.CategoryID, c.CategoryName])
-  );
-  const suppliersById = new Map(
-    suppliersRaw.map((s) => [s.SupplierID, s.CompanyName])
-  );
+  const filtered = filterProducts(allProducts, {
+    categoryId: elements.categorySelect.value,
+    searchQuery: elements.searchInput.value,
+  });
+  const sorted = sortProducts(filtered, elements.sortSelect.value);
+  const summary = calculateSummary(sorted);
 
-  return { productsRaw, categoriesById, suppliersById };
+  renderSummary(summary);
+
+  if (sorted.length === 0) {
+    elements.tableBody.innerHTML = "";
+    setViewState("empty");
+    return;
+  }
+
+  renderTable(sorted);
+  setViewState("table");
 }
 
 async function init() {
+  hasLoadedData = false;
+  setViewState("loading");
+
   try {
     const { productsRaw, categoriesById, suppliersById } = await loadCatalogData();
-    const products = productsRaw.map(
+    allProducts = productsRaw.map(
       (raw) => new Product(raw, categoriesById, suppliersById)
     );
+    hasLoadedData = true;
 
-    const summaryAll = calculateSummary(products);
-    const beveragesSorted = sortProducts(
-      filterProducts(products, { categoryId: "1", searchQuery: "ch" }),
-      "price-desc"
-    );
-
-    console.log("Підсумок по всіх товарах:", summaryAll);
-    console.log("Фільтр (категорія 1 + 'ch', за спаданням ціни):", beveragesSorted);
-    console.log("Підсумок по відфільтрованих:", calculateSummary(beveragesSorted));
+    renderCategoryOptions(categoriesById);
+    updateView();
   } catch (error) {
-    console.error("Не вдалося завантажити каталог:", error);
+    hasLoadedData = false;
+    renderSummary({ totalCount: 0, reorderCount: 0, totalStockValue: 0 });
+    setViewState("error", `Не вдалося завантажити дані: ${error.message}`);
   }
 }
+
+elements.searchInput.addEventListener("input", updateView);
+elements.categorySelect.addEventListener("change", updateView);
+elements.sortSelect.addEventListener("change", updateView);
+elements.retryBtn.addEventListener("click", init);
 
 init();

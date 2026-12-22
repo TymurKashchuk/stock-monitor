@@ -1,3 +1,4 @@
+/* Палітра кольорів і базові налаштування */
 :root {
   --bg: rgb(244, 246, 249);
   --surface: rgb(255, 255, 255);
@@ -43,6 +44,7 @@ body {
   padding: 0 16px;
 }
 
+/* Шапка сторінки */
 .page-header {
   background-color: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -62,6 +64,7 @@ body {
   font-size: 14px;
 }
 
+/* Картки підсумків */
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -93,6 +96,7 @@ body {
   font-weight: 700;
 }
 
+/* Панель фільтрів і сортування */
 .controls {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -134,6 +138,7 @@ body {
   border-color: var(--accent);
 }
 
+/* Стани завантаження, помилки та таблиця товарів */
 .state-box {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -243,6 +248,7 @@ body {
   color: var(--discontinued-badge-text);
 }
 
+/* Мобільна адаптація (до 640px, включно з 375px) */
 @media (max-width: 640px) {
   .page-header {
     padding: 16px 0;
@@ -293,6 +299,7 @@ body {
   .products-table tr.product-row--reorder {
     background-color: var(--reorder-bg);
     border-color: var(--reorder-border);
+    box-shadow: none;
   }
 
   .products-table td {
